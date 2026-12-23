@@ -2,6 +2,14 @@
 
 Aria Maestosa is a MIDI sequencer and editor written in C++ with wxWidgets.
 
+## Definition of done
+
+**A code change is not complete until a unit test that covers it passes.**
+
+- Add a new `UNIT_TEST` for the change, or extend an existing one, so that the changed behavior is exercised (see [Unit tests](#unit-tests)).
+- Build with `scons config=debug -j$(nproc)` and run the whole suite with `echo 0 | ./Aria --utest`. Every test must print `passed`. There must be no `FAILED` lines, and the run must not abort partway through.
+- Do not report a change as done, or commit it, while any test fails. If a test can't reasonably be written for a change, say so explicitly. Don't skip it silently.
+
 ## Building
 
 Use the **system** `scons`. Do not use the bundled copy in `scons/` (`scons-local-1.3.0`). It needs Python 2 and no longer works.
