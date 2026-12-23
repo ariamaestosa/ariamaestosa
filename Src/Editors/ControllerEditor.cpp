@@ -441,7 +441,7 @@ void ControllerEditor::renderEvents()
                     AriaRender::line(previous_location - x_scroll,
                                      area_from_y + previous_value*y_zoom,
                                      xloc - x_scroll,
-                                     area_from_y + previous_value*y_zoom);
+                                     area_from_y + value*y_zoom);
                 }
             }
             previous_value = value;
