@@ -2397,7 +2397,15 @@ bool MainFrame::handleApplicationEnd()
             exitApp = false;
         }
     }
-    
+
+    if (exitApp)
+    {
+        // persist the session/recent file lists gathered above; otherwise they are only
+        // written to disk as a side effect of saveWindowPos(), which does nothing unless
+        // the "remember window position" setting is enabled
+        PreferencesData::getInstance()->save();
+    }
+
     return exitApp;
 }
 
