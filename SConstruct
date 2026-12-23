@@ -286,15 +286,15 @@ def compile_Aria(which_os):
                 if which_os == "macosx":
                     env.ParseConfig( [WXCONFIG] + ['--cppflags','--libs','core,base,adv,gl,net,webview'])
                 else:
-                    env.ParseConfig( [WXCONFIG] + ['--cppflags','--libs','core,base,adv,gl,net'])
+                    env.ParseConfig( [WXCONFIG] + ['--cppflags','--libs','core,base,adv,gl,net,webview'])
             else:
-                env.ParseConfig( [WXCONFIG] + ['--cppflags','--libs','core,base,adv,net'])
-                # env.ParseConfig( [WXCONFIG] + ['--cppflags','--libs','core,base,adv,net,webview'])
+                # env.ParseConfig( [WXCONFIG] + ['--cppflags','--libs','core,base,adv,net'])
+                env.ParseConfig( [WXCONFIG] + ['--cppflags','--libs','core,base,adv,net,webview'])
         else:
             if renderer == "opengl":
                 env.ParseConfig( [WXCONFIG] + ['--cppflags','--libs','core,base,adv,net,gl'])
             else:
-                env.ParseConfig( [WXCONFIG] + ['--cppflags','--libs','core,net,adv,base'])
+                env.ParseConfig( [WXCONFIG] + ['--cppflags','--libs','core,net,adv,base,webview'])
             
     # check build type and init build flags
     if build_type == "debug":

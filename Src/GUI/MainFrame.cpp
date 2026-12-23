@@ -295,7 +295,6 @@ void CustomToolBar::realize()
 {
     if (m_is_realized)
     {
-        toolbarSizer->RecalcSizes();
         toolbarSizer->Layout();
         return;
     }
@@ -2397,7 +2396,15 @@ bool MainFrame::handleApplicationEnd()
             exitApp = false;
         }
     }
-    
+
+    if (exitApp)
+    {
+        // persist the session/recent file lists gathered above; otherwise they are only
+        // written to disk as a side effect of saveWindowPos(), which does nothing unless
+        // the "remember window position" setting is enabled
+        PreferencesData::getInstance()->save();
+    }
+
     return exitApp;
 }
 
@@ -2550,3 +2557,66 @@ bool MainFrame::areFilesIdentical(const wxString& filePath1, const wxString& fil
 }
    
 
+
+// ----------------------------------------------------------------------------------------------------------
+// ------------------------------------------------ UNIT TESTS ----------------------------------------------
+// ----------------------------------------------------------------------------------------------------------
+
+#include "UnitTest.h"
+
+namespace TestMainFrameToolbar
+{
+    using namespace AriaMaestosa;
+
+    static int g_assert_count = 0;
+    static wxString g_last_assert;
+
+    static void recordAssert(const wxString& file, int line, const wxString& func,
+                             const wxString& cond, const wxString& msg)
+    {
+        g_assert_count++;
+        g_last_assert = wxString::Format(wxT("%s(%i) in %s(): %s %s"),
+                                         file, line, func, cond, msg);
+    }
+
+    /** Mirrors what MainFrame::init does at startup when no sequence is loaded (loop disabled):
+      * realize, hide the loop-end control, then realize a second time. With wx 3.2 the second
+      * realize used to call wxFlexGridSizer::RecalcSizes() directly, which wx asserts on. */
+    UNIT_TEST( TestToolbarRealizeTwiceDoesNotAssert )
+    {
+        g_assert_count = 0;
+        g_last_assert = wxEmptyString;
+        wxAssertHandler_t previous = wxSetAssertHandler(recordAssert);
+
+        wxFrame* frame = new wxFrame(NULL, wxID_ANY, wxT("toolbar test"));
+        CustomToolBar* toolbar = new CustomToolBar(frame);
+
+        const int CTRL_A = wxID_HIGHEST + 1;
+        const int CTRL_B = wxID_HIGHEST + 2;
+        const int CTRL_C = wxID_HIGHEST + 3;
+        toolbar->add(new wxButton(toolbar, CTRL_A, wxT("A")), wxT("a"));
+        toolbar->add(new wxButton(toolbar, CTRL_B, wxT("B")), wxT("b"));
+        toolbar->add(new wxButton(toolbar, CTRL_C, wxT("C")), wxT("c"));
+
+        toolbar->realize();
+#ifdef NO_WX_TOOLBAR
+        toolbar->SetLabelById(CTRL_B, wxT(""));
+        toolbar->HideById(CTRL_B);
+#endif
+        toolbar->realize();   // second realize: the call that used to assert
+#ifdef NO_WX_TOOLBAR
+        toolbar->ShowById(CTRL_B);
+        toolbar->SetLabelById(CTRL_B, wxT("b"));
+#endif
+        toolbar->realize();   // and again, as MainFrame::loopClicked does
+
+        wxSetAssertHandler(previous);
+        frame->Destroy();
+
+        if (g_assert_count != 0)
+        {
+            std::cerr << "    last wx assert: " << g_last_assert.mb_str() << std::endl;
+        }
+        require_e(g_assert_count, ==, 0, "re-realizing the toolbar must not trigger a wx assert");
+    }
+}
