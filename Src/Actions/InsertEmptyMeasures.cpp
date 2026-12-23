@@ -169,6 +169,25 @@ void InsertEmptyMeasures::perform()
 #if _MORE_DEBUG_CHECKS // so that utility classes are not compiled in when unit tests are disabled
 namespace InsertMeasuresTest
 {
+    /**
+      * @return the n-th control event of the given controller in the track.
+      * (Track::getControllerEvent ignores its controller argument and indexes all control events.)
+      */
+    ControllerEvent* nthControlEvent(Track* t, const int n, const int controller)
+    {
+        int found = 0;
+        const int count = t->getControllerEventAmount(false, false);
+        for (int i=0; i<count; i++)
+        {
+            ControllerEvent* evt = t->getControllerEvent(i, controller);
+            if (evt->getController() != controller) continue;
+            if (found == n) return evt;
+            found++;
+        }
+        require(false, "requested control event exists");
+        return NULL;
+    }
+    
     
     class TestSeqProvider : public ICurrentSequenceProvider
     {
@@ -194,12 +213,10 @@ namespace InsertMeasuresTest
                                       (n+1)*beatLen - 1 /* end    */,
                                       127               /* volume */, -1);
                 }
+                // addControlEvent_import expects events in tick order, so interleave both controllers
                 for (int n=0; n<32; n++)
                 {
                     t->addControlEvent_import((n*beatLen)/2 /* tick */, 64+n*2 /* value */,  0 /* controller */);
-                }
-                for (int n=0; n<32; n++)
-                {
                     t->addControlEvent_import((n*beatLen)/2 /* tick */, 64-n*2 /* value */,  1 /* controller */);
                 }
             }
@@ -245,16 +262,16 @@ namespace InsertMeasuresTest
             
             for (int n=0; n<32; n++)
             {
-                require(t->getControllerEvent(n, 0 /* controller */)->getTick() == (n*beatLen)/2,
+                require(nthControlEvent(t, n, 0 /* controller */)->getTick() == (n*beatLen)/2,
                         "control events were properly restored");
-                require(t->getControllerEvent(n, 0 /* controller */)->getValue() == 64+n*2,
+                require(nthControlEvent(t, n, 0 /* controller */)->getValue() == 64+n*2,
                         "control events were properly restored");
             }
             for (int n=0; n<32; n++)
             {
-                require(t->getControllerEvent(n, 1 /* controller */)->getTick() == (n*beatLen)/2,
+                require(nthControlEvent(t, n, 1 /* controller */)->getTick() == (n*beatLen)/2,
                         "control events were properly restored");
-                require(t->getControllerEvent(n, 1 /* controller */)->getValue() == 64-n*2,
+                require(nthControlEvent(t, n, 1 /* controller */)->getValue() == 64-n*2,
                         "control events were properly restored");
             }
         }
@@ -300,33 +317,32 @@ namespace InsertMeasuresTest
         }
         
         // verify control events
-        // FIXME: this fails because of the sloppy semantics of 'getControllerEvent'
         for (int n=0; n<16; n++)
         {
-            require_e(t->getControllerEvent(n, 0 /* controller */)->getTick(), ==, (n*beatLen)/2,
+            require_e(nthControlEvent(t, n, 0 /* controller */)->getTick(), ==, (n*beatLen)/2,
                       "control events were properly modified");
-            require_e((int)(t->getControllerEvent(n, 0 /* controller */)->getValue()), ==, 64+n*2,
+            require_e((int)(nthControlEvent(t, n, 0 /* controller */)->getValue()), ==, 64+n*2,
                       "control events were properly modified");
         }
         for (int n=0; n<16; n++)
         {
-            require_e(t->getControllerEvent(n, 1 /* controller */)->getTick(), ==, (n*beatLen)/2,
+            require_e(nthControlEvent(t, n, 1 /* controller */)->getTick(), ==, (n*beatLen)/2,
                     "control events were properly modified");
-            require_e((int)(t->getControllerEvent(n, 1 /* controller */)->getValue()), ==, 64-n*2,
+            require_e((int)(nthControlEvent(t, n, 1 /* controller */)->getValue()), ==, 64-n*2,
                     "control events were properly modified");
         }
         for (int n=16; n<32; n++)
         {
-            require_e(t->getControllerEvent(n, 0 /* controller */)->getTick(), ==, insertedShift + (n*beatLen)/2,
+            require_e(nthControlEvent(t, n, 0 /* controller */)->getTick(), ==, insertedShift + (n*beatLen)/2,
                       "control events were properly modified");
-            require_e((int)(t->getControllerEvent(n, 0 /* controller */)->getValue()), ==, 64+n*2,
+            require_e((int)(nthControlEvent(t, n, 0 /* controller */)->getValue()), ==, 64+n*2,
                       "control events were properly modified");
         }
         for (int n=16; n<32; n++)
         {
-            require_e(t->getControllerEvent(n, 1 /* controller */)->getTick(), ==, insertedShift + (n*beatLen)/2,
+            require_e(nthControlEvent(t, n, 1 /* controller */)->getTick(), ==, insertedShift + (n*beatLen)/2,
                       "control events were properly modified");
-            require_e((int)(t->getControllerEvent(n, 1 /* controller */)->getValue()), ==, 64-n*2,
+            require_e((int)(nthControlEvent(t, n, 1 /* controller */)->getValue()), ==, 64-n*2,
                       "control events were properly modified");
         }
         
