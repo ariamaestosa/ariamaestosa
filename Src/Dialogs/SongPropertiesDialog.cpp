@@ -18,6 +18,7 @@
 
 #include "Dialogs/SongPropertiesDialog.h"
 #include "GUI/MainFrame.h"
+#include "GUI/SpinCtrlSize.h"
 #include "Midi/Sequence.h"
 #include "Midi/CommonMidiUtils.h"
 
@@ -126,12 +127,12 @@ public:
         keySymbolAmountBoxSizer->Add(m_keySigRadioBox, 1, wxALL, 5);
         
         #ifdef __WXMAC__
-        wxSize textboxSize(55,-1);
+        const wxSize spinCtrlSize = getSpinCtrlSize(55);
         #else
-        wxSize textboxSize(50,-1);
+        const wxSize spinCtrlSize = getSpinCtrlSize(50);
         #endif
         
-        m_keySymbolAmountSpinCtrl = new wxSpinCtrl(this, ID_KEY_SYMBOL_AMOUNT_SPINCTRL, _T("0"), wxDefaultPosition, textboxSize, 0, 0, MAX_KEY_SYMBOL_AMOUNT, 0);
+        m_keySymbolAmountSpinCtrl = new wxSpinCtrl(this, ID_KEY_SYMBOL_AMOUNT_SPINCTRL, _T("0"), wxDefaultPosition, spinCtrlSize, 0, 0, MAX_KEY_SYMBOL_AMOUNT, 0);
         m_keySymbolAmountSpinCtrl->SetValue(_T("0"));
         Connect(ID_KEY_SYMBOL_AMOUNT_SPINCTRL,wxEVT_COMMAND_SPINCTRL_UPDATED,(wxObjectEventFunction)&SongPropertiesDialog::OnSpinCtrlChange);
         keySymbolAmountBoxSizer->Add(m_keySymbolAmountSpinCtrl, 0, wxALL|wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
@@ -147,7 +148,7 @@ public:
         wxBoxSizer* tempoBoxSizer = new wxBoxSizer(wxHORIZONTAL);
         wxStaticText* tempoStaticText = new wxStaticText(this, wxID_ANY, _("Tempo"), wxDefaultPosition, wxDefaultSize, 0, _T("ID_STATICTEXT2"));
         tempoBoxSizer->Add(tempoStaticText, 1, wxALL|wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
-        m_tempoSpinCtrl = new wxSpinCtrl(this, wxID_ANY, wxT("120"), wxDefaultPosition, wxDLG_UNIT(this,wxSize(35,-1)), 0, 10, 1000, 120, _T("ID_TEMPO_SPINCTRL"));
+        m_tempoSpinCtrl = new wxSpinCtrl(this, wxID_ANY, wxT("120"), wxDefaultPosition, getSpinCtrlSize(wxDLG_UNIT(this,wxSize(35,-1)).GetWidth()), 0, 10, 1000, 120, _T("ID_TEMPO_SPINCTRL"));
         tempoBoxSizer->Add(m_tempoSpinCtrl, 0, wxALL|wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
         m_boxSizer->Add(tempoBoxSizer, 0, wxALL|wxEXPAND, 5);
         
@@ -156,11 +157,11 @@ public:
         wxBoxSizer* timeSignatureBoxSizer = new wxBoxSizer(wxHORIZONTAL);
         m_timeSignatureStaticText = new wxStaticText(this, wxID_ANY, _("Time Signature"), wxDefaultPosition, wxDefaultSize, 0, _T("ID_TIME_SIGNATURE_STATICTEXT"));
         timeSignatureBoxSizer->Add(m_timeSignatureStaticText, 1, wxALL|wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
-        m_numeratorSpinCtrl = new wxSpinCtrl(this, wxID_ANY, wxT("4"), wxDefaultPosition, textboxSize, 0, 1, 100, 4, _T("ID_TOP_SPINCTRL"));
+        m_numeratorSpinCtrl = new wxSpinCtrl(this, wxID_ANY, wxT("4"), wxDefaultPosition, spinCtrlSize, 0, 1, 100, 4, _T("ID_TOP_SPINCTRL"));
         timeSignatureBoxSizer->Add(m_numeratorSpinCtrl, 0, wxALL|wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
         wxStaticText* slashStaticText = new wxStaticText(this, wxID_ANY, wxT("/"), wxDefaultPosition, wxDefaultSize, 0, _T("ID_STATICTEXT4"));
         timeSignatureBoxSizer->Add(slashStaticText, 0, wxALL|wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
-        m_denominatorSpinCtrl = new wxSpinCtrl(this, wxID_ANY, wxT("4"), wxDefaultPosition, textboxSize, 0, 1, 100, 4, _T("ID_BOTTOM_SPINCTRL"));
+        m_denominatorSpinCtrl = new wxSpinCtrl(this, wxID_ANY, wxT("4"), wxDefaultPosition, spinCtrlSize, 0, 1, 100, 4, _T("ID_BOTTOM_SPINCTRL"));
         timeSignatureBoxSizer->Add(m_denominatorSpinCtrl, 0, wxALL|wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
         m_boxSizer->Add(timeSignatureBoxSizer, 0, wxALL|wxEXPAND, 5);
 
@@ -417,3 +418,44 @@ void free()
 
 }
 
+// ----------------------------------------------------------------------------------------------------------
+// ------------------------------------------------ UNIT TESTS ----------------------------------------------
+// ----------------------------------------------------------------------------------------------------------
+
+#include "UnitTest.h"
+#include "UnitTestUtils.h"
+
+namespace TestSongPropertiesDialog
+{
+    using namespace AriaMaestosa;
+
+    /** A spin control narrower than its minimum makes GTK print a critical warning on every redraw */
+    UNIT_TEST( TestSpinCtrlsAreWideEnough )
+    {
+        Sequence* seq = new Sequence(NULL, NULL, NULL, NULL, false);
+        TestSequenceProvider provider(seq);
+        AriaMaestosa::setCurrentSequenceProvider(&provider);
+
+        SongPropertiesDialog* dialog = new SongPropertiesDialog(seq);
+        dialog->Layout();
+
+        int spinner_count = 0;
+        int too_narrow = 0;
+        const wxWindowList& children = dialog->GetChildren();
+        for (wxWindowList::const_iterator it = children.begin(); it != children.end(); ++it)
+        {
+            wxSpinCtrl* spinner = dynamic_cast<wxSpinCtrl*>(*it);
+            if (spinner == NULL) continue;
+            spinner_count++;
+#ifdef __WXGTK3__
+            if (spinner->GetSize().GetWidth() < spinner->GetBestSize().GetWidth()) too_narrow++;
+#endif
+        }
+
+        dialog->Destroy();
+        delete seq;
+
+        require_e(spinner_count, ==, 4, "number of spin controls in the dialog");
+        require_e(too_narrow, ==, 0, "spin controls narrower than GTK needs");
+    }
+}

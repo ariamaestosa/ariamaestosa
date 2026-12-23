@@ -34,6 +34,7 @@
 #include "GUI/MainFrame.h"
 #include "GUI/MainPane.h"
 #include "GUI/MeasureBar.h"
+#include "GUI/SpinCtrlSize.h"
 
 #include "IO/AriaFileWriter.h"
 #include "IO/IOUtils.h"
@@ -51,6 +52,7 @@
 #include "Pickers/KeyPicker.h"
 #include "Pickers/TimeSigPicker.h"
 
+#include <algorithm>
 #include <iostream>
 #include <sstream>
 
@@ -96,6 +98,9 @@ namespace AriaMaestosa
 
 static const int SCROLL_NOTES_INTO_VIEW_DELAY = 200;
 static const int SCROLL_NOTES_INTO_VIEW_TIMER = 10000;
+
+static const int MIN_FRAME_WIDTH = 750;
+static const int MIN_FRAME_HEIGHT = 330;
 
 class MyCustomScrollbar : public wxScrollBar
 {
@@ -321,6 +326,13 @@ void CustomToolBar::EnableTool(const int id, const bool enabled)
     wxWindow* win = wxWindow::FindWindowById( id, this );
     if ( win != NULL ) win->Enable(enabled);
 }
+
+/** @return the width the main frame needs for none of the toolbar's controls to be clipped */
+static int getMinFrameWidth(CustomToolBar* toolbar)
+{
+    const int margin = 30; // sizer borders, and the column that holds the vertical scrollbar
+    return std::max(MIN_FRAME_WIDTH, toolbar->GetBestSize().GetWidth() + margin);
+}
 #endif
 
 
@@ -419,7 +431,7 @@ void MainFrame::init(const wxArrayString& filesToOpen, bool fileInCommandLine)
     m_current_sequence = 0;
     m_playback_mode    = false;
 
-    SetMinSize(wxSize(750, 330));
+    SetMinSize(wxSize(MIN_FRAME_WIDTH, MIN_FRAME_HEIGHT));
 
     initMenuBar();
 
@@ -653,11 +665,10 @@ void MainFrame::init(const wxArrayString& filesToOpen, bool fileInCommandLine)
 void MainFrame::initToolbar()
 {
     // a few presets
-    wxSize averageTextCtrlSize(wxDefaultSize);
 #if defined(__WXOSX_COCOA__)
-    averageTextCtrlSize.SetWidth(65);
+    const wxSize spinCtrlSize = getSpinCtrlSize(65);
 #else
-    averageTextCtrlSize.SetWidth(55);
+    const wxSize spinCtrlSize = getSpinCtrlSize(55);
 #endif
 
     wxSize smallTextCtrlSize(wxDefaultSize);
@@ -681,7 +692,7 @@ void MainFrame::initToolbar()
 
     m_song_length = new SPINNER_CLASS(m_toolbar, LENGTH, to_wxString(DEFAULT_SONG_LENGTH), wxDefaultPosition,
 #if defined(__WXGTK__) || defined(__WXMSW__) || defined(__WXOSX_COCOA__)
-                              averageTextCtrlSize
+                              spinCtrlSize
 #else
                               wxDefaultSize
 #endif
@@ -741,7 +752,7 @@ void MainFrame::initToolbar()
     
     m_display_zoom = new SPINNER_CLASS(m_toolbar, ZOOM, wxT("100"), wxDefaultPosition,
     #if defined(__WXGTK__) || defined(__WXMSW__) || defined(__WXOSX_COCOA__)
-                           averageTextCtrlSize
+                           spinCtrlSize
     #else
                            wxDefaultSize
     #endif
@@ -803,6 +814,12 @@ void MainFrame::initToolbar()
     m_toolbar->AddTool(TOOL_BUTTON, _("Tool"), m_tool1_bitmap);
 #endif
     
+#ifdef NO_WX_TOOLBAR
+    // measure while the loop end control is still visible, since it can be shown at any time
+    m_toolbar->realize();
+    SetMinSize( wxSize(getMinFrameWidth(m_toolbar), MIN_FRAME_HEIGHT) );
+#endif
+
     if (!loop_enabled)
     {
         m_toolbar->realize();
@@ -2622,4 +2639,54 @@ namespace TestMainFrameToolbar
         }
         require_e(g_assert_count, ==, 0, "re-realizing the toolbar must not trigger a wx assert");
     }
+
+    /** A spin control narrower than its minimum makes GTK print a critical warning on every redraw */
+    UNIT_TEST( TestToolbarSpinCtrlIsWideEnough )
+    {
+        wxFrame* frame = new wxFrame(NULL, wxID_ANY, wxT("toolbar test"));
+        CustomToolBar* toolbar = new CustomToolBar(frame);
+        SPINNER_CLASS* spinner = new SPINNER_CLASS(toolbar, wxID_HIGHEST + 1, wxT("100"),
+                                                   wxDefaultPosition, getSpinCtrlSize(55));
+        spinner->SetRange(1, 9999);
+        toolbar->add(spinner, wxT("a"));
+        toolbar->realize();
+        toolbar->Fit();
+        toolbar->Layout();
+
+        const int width = spinner->GetSize().GetWidth();
+        const int needed = spinner->GetBestSize().GetWidth();
+        frame->Destroy();
+
+#ifdef __WXGTK3__
+        require_e(width, >=, needed, "toolbar spin control must not be narrower than GTK needs");
+#else
+        require(width > 0 and needed > 0, "toolbar spin control must have a size");
+#endif
+    }
+
+#ifdef NO_WX_TOOLBAR
+    UNIT_TEST( TestMinFrameWidthFitsToolbar )
+    {
+        wxFrame* frame = new wxFrame(NULL, wxID_ANY, wxT("toolbar test"));
+
+        CustomToolBar* narrow = new CustomToolBar(frame);
+        narrow->add(new wxButton(narrow, wxID_ANY, wxT("A")), wxT("a"));
+        narrow->realize();
+        const int narrow_result = getMinFrameWidth(narrow);
+
+        CustomToolBar* wide = new CustomToolBar(frame);
+        for (int n = 0; n < 4; n++)
+        {
+            wide->add(new wxButton(wide, wxID_ANY, wxT("A"), wxDefaultPosition, wxSize(300, -1)), wxT("a"));
+        }
+        wide->realize();
+        const int wide_result = getMinFrameWidth(wide);
+        const int wide_toolbar = wide->GetBestSize().GetWidth();
+        frame->Destroy();
+
+        require_e(narrow_result, ==, MIN_FRAME_WIDTH, "a narrow toolbar keeps the default minimum");
+        require_e(wide_toolbar, >=, 1200, "the wide toolbar is wider than the default minimum");
+        require_e(wide_result, >, wide_toolbar, "the frame must be wide enough for a wide toolbar");
+    }
+#endif
 }
