@@ -814,6 +814,69 @@ int Track::snapMidiTickToGrid(int tick, bool isNoteStart, bool is_ceil)
 
 // -------------------------------------------------------------------------------------------------------
 
+void Track::collectControlEvents(const int controller, const int fromTick, const int toTick,
+                                 ptr_vector<ControllerEvent>& out) const
+{
+    if (controller == PSEUDO_CONTROLLER_TEMPO)
+    {
+        const int count = m_sequence->getTempoEventAmount();
+        for (int n=0; n<count; n++)
+        {
+            const ControllerEvent* evt = m_sequence->getTempoEvent(n);
+            if (evt->getTick() < fromTick or evt->getTick() > toTick) continue;
+            out.push_back( evt->clone() );
+        }
+    }
+    else if (controller == PSEUDO_CONTROLLER_LYRICS)
+    {
+        const int count = m_sequence->getTextEventAmount();
+        for (int n=0; n<count; n++)
+        {
+            const TextEvent* evt = m_sequence->getTextEvent(n);
+            if (evt->getController() != controller) continue;
+            if (evt->getTick() < fromTick or evt->getTick() > toTick) continue;
+            out.push_back( evt->clone() );
+        }
+    }
+    else
+    {
+        const int count = m_control_events.size();
+        for (int n=0; n<count; n++)
+        {
+            const ControllerEvent& evt = m_control_events[n];
+            if (evt.getController() != controller) continue;
+            if (evt.getTick() < fromTick or evt.getTick() > toTick) continue;
+            out.push_back( evt.clone() );
+        }
+    }
+}
+
+// -------------------------------------------------------------------------------------------------------
+
+void Track::copyControlEvents(const int controller, const int fromTick, const int toTick)
+{
+    ASSERT_E(fromTick, <=, toTick);
+    
+    Clipboard::clearControlEvents();
+    Clipboard::setControlEventInfo(controller, toTick - fromTick, m_sequence->ticksPerQuarterNote());
+    
+    ptr_vector<ControllerEvent> copies;
+    collectControlEvents(controller, fromTick, toTick, copies);
+    
+    const int count = copies.size();
+    for (int n=0; n<count; n++)
+    {
+        ControllerEvent* evt = copies.get(n);
+        evt->setTick( evt->getTick() - fromTick );
+        Clipboard::addControlEvent( evt );
+    }
+    
+    // the clipboard now owns the events
+    copies.clearWithoutDeleting();
+}
+
+// -------------------------------------------------------------------------------------------------------
+
 void Track::copy()
 {
     // FIXME: controller editor checks don't belong here
@@ -855,14 +918,21 @@ void Track::copy()
 
     }//next
 
+    if (tickOfFirstSelectedNote == -1) return; // nothing selected, nothing copied
+
     // remove all empty measures before notes, so that they appear in the current measure when pasting
     MeasureData* md = m_sequence->getMeasureData();
     const int lastMeasureStart = md->firstTickInMeasure( md->measureAtTick(tickOfFirstSelectedNote) );
 
+    // Shift the ticks directly rather than through an editor's moveNote: the move is purely horizontal,
+    // which all editors handle the same way, and the focused editor may be the controller editor, which
+    // can't move notes. lastMeasureStart <= every copied note's tick, so no tick becomes negative.
     const int clipboard_size = Clipboard::getSize();
     for (int n=0; n<clipboard_size; n++)
     {
-        getGraphics()->getFocusedEditor()->moveNote(*Clipboard::getNote(n), -lastMeasureStart, 0);
+        Note* note = Clipboard::getNote(n);
+        note->setTick   ( note->getTick()    - lastMeasureStart );
+        note->setEndTick( note->getEndTick() - lastMeasureStart );
     }
 
     m_sequence->setNoteShiftWhenNoScrolling( lastMeasureStart );
@@ -2407,3 +2477,105 @@ bool Track::invariant()
     
     return true;
 }
+
+// -------------------------------------------------------------------------------------------------------
+// -------------------------------------------------------------------------------------------------------
+
+#if 0
+#pragma mark -
+#pragma mark Unit Tests
+#endif
+
+#if _MORE_DEBUG_CHECKS // keep test fixtures out of release builds
+#include "UnitTest.h"
+#include "UnitTestUtils.h"
+
+namespace TestTrackCopy
+{
+    struct Fixture
+    {
+        Sequence* m_seq;
+        Track*    m_track;
+        OwnerPtr<TestSequenceProvider> m_provider;
+        int       m_measure;
+        
+        Fixture()
+        {
+            m_seq      = new Sequence(NULL, NULL, NULL, NULL, false);
+            m_provider = new TestSequenceProvider(m_seq);
+            AriaMaestosa::setCurrentSequenceProvider(m_provider);
+            
+            m_track = new Track(m_seq);
+            m_measure = m_seq->getMeasureData()->measureLengthInTicks(0);
+
+            // in the app, the guitar editor gives every track a standard tuning; copy() relies on it
+            std::vector<int> tuning;
+            tuning.push_back( Note::findNotePitch(NOTE_7_E, PITCH_SIGN_NONE, 4) );
+            tuning.push_back( Note::findNotePitch(NOTE_7_B, PITCH_SIGN_NONE, 3) );
+            tuning.push_back( Note::findNotePitch(NOTE_7_G, PITCH_SIGN_NONE, 3) );
+            tuning.push_back( Note::findNotePitch(NOTE_7_D, PITCH_SIGN_NONE, 3) );
+            tuning.push_back( Note::findNotePitch(NOTE_7_A, PITCH_SIGN_NONE, 2) );
+            tuning.push_back( Note::findNotePitch(NOTE_7_E, PITCH_SIGN_NONE, 2) );
+            m_track->getGuitarTuning()->setTuning(tuning, false);
+            {
+                OwnerPtr<Sequence::Import> import(m_seq->startImport());
+                m_track->addNote_import(60, 100,                   200,                   100, -1);
+                m_track->addNote_import(62, m_measure + 160,       m_measure + 260,       100, -1);
+                m_track->addNote_import(64, m_measure + 660,       m_measure + 760,       100, -1);
+            }
+            m_seq->addTrack(m_track);
+            
+            Clipboard::clear();
+            Clipboard::clearControlEvents();
+        }
+        
+        ~Fixture()
+        {
+            Clipboard::clear();
+            Clipboard::clearControlEvents();
+            delete m_seq;
+        }
+    };
+    
+    /** Copy used to move notes through the focused editor, which asserted when that was the
+      * controller editor (and needed the GUI). It must work on the model alone. */
+    UNIT_TEST( TestCopyShiftsNotesToFirstMeasure )
+    {
+        Fixture f;
+        f.m_track->selectNote(1, true, true);
+        f.m_track->selectNote(2, true, true);
+        
+        f.m_track->copy();
+        
+        require_e(Clipboard::getSize(), ==, 2, "selected notes copied, unselected one not");
+        require_e(Clipboard::getNote(0)->getTick(),    ==, 160, "ticks made relative to the measure start");
+        require_e(Clipboard::getNote(0)->getEndTick(), ==, 260, "end ticks shifted too");
+        require_e(Clipboard::getNote(1)->getTick(),    ==, 660, "ticks made relative to the measure start");
+        require_e(f.m_track->getNote(1)->getTick(), ==, f.m_measure + 160, "notes in the track are not moved");
+    }
+    
+    UNIT_TEST( TestCopyNothingSelected )
+    {
+        Fixture f;
+        Clipboard::add( new Note(f.m_track, 70, 0, 10, 100) );
+        
+        f.m_track->copy();
+        
+        require_e(Clipboard::getSize(), ==, 0, "copying no notes empties the note clipboard");
+    }
+    
+    UNIT_TEST( TestNoteCopyKeepsControlEventClipboard )
+    {
+        Fixture f;
+        f.m_track->addControlEvent( new ControllerEvent(7, 0, 64) );
+        f.m_track->copyControlEvents(7, 0, 960);
+        
+        f.m_track->selectNote(0, true, true);
+        f.m_track->copy();
+        
+        require_e(Clipboard::getSize(), ==, 1, "notes copied");
+        require_e(Clipboard::getControlEventAmount(), ==, 1, "copying notes keeps copied control events");
+        require_e(Clipboard::getControlEventController(), ==, 7, "copying notes keeps copied control events");
+    }
+}
+#endif

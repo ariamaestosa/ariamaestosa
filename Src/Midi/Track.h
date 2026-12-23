@@ -438,6 +438,20 @@ namespace AriaMaestosa
           */
         ControllerEvent* getControllerEvent(const int id, const int controllerTypeID);
         
+        /**
+          * @brief Make copies of all events of a given controller that lie within a tick range.
+          *
+          * Works for every controller, including the pseudo-controllers whose events are stored in
+          * the sequence (tempo, lyrics).
+          *
+          * @param controller  ID of the controller to collect events of
+          * @param fromTick    first tick of the range (inclusive)
+          * @param toTick      last tick of the range (inclusive)
+          * @param[out] out    receives the copies, in time order. The caller owns them.
+          */
+        void collectControlEvents(const int controller, const int fromTick, const int toTick,
+                                  ptr_vector<ControllerEvent>& out) const;
+        
         /** not to be called during editing, as it does not generate an action in the action stack. */
         bool addNote( Note* note, bool check_for_overlapping_notes=true );
         
@@ -503,6 +517,14 @@ namespace AriaMaestosa
         int  getDrumKit() const { return m_drum_kit->getSelectedDrumkit(); }
         
         void copy();
+        
+        /**
+          * @brief Copy the events of a controller that lie in [fromTick, toTick] to the clipboard.
+          *
+          * The copied events are stored with ticks relative to fromTick, so that they can be pasted
+          * at any location. Only the control event clipboard is replaced; copied notes are kept.
+          */
+        void copyControlEvents(const int controller, const int fromTick, const int toTick);
         
         /** @return an array of bools, for each note (one entry per pitch ID), that indicates
          *         which notes are part of the current key */

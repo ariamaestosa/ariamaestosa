@@ -397,7 +397,10 @@ MainFrame::~MainFrame()
     ImageProvider::unloadImages();
     PlatformMidiManager::get()->freeMidiPlayer();
     SongPropertiesDialogNamespace::free();
+    // Empty the clipboards now: left to static destruction at exit, their events would be deleted in an
+    // unspecified order relative to other globals (e.g. the leak checker's registry), and could crash.
     Clipboard::clear();
+    Clipboard::clearControlEvents();
     SingletonBase::deleteAll();
 }
 

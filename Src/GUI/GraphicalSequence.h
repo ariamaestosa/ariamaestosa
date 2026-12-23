@@ -95,6 +95,16 @@ namespace AriaMaestosa
         void paste();
         void pasteAtMouse();
         
+        /** @brief Copy the control events selected in the current track's controller editor */
+        void copyControlEvents();
+        
+        /** @brief Paste control events at the mouse cursor, which must be over the current track's
+          *        controller editor (pasting replaces existing events, so it is never done blindly) */
+        void pasteControlEventsAtMouse();
+        
+        /** @brief Select the whole song in the current track's controller editor */
+        void selectAllControlEvents();
+        
         GraphicalTrack* getCurrentTrack()      { return getGraphicsFor( getModel()->getCurrentTrack() ); }
         GraphicalTrack* getTrack(const int id) { return m_gtracks.get(id); }
         int getTrackAmount() const             { return m_gtracks.size();  }

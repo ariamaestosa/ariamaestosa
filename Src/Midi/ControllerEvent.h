@@ -114,7 +114,8 @@ namespace AriaMaestosa
         void setTick(int i);
         void setValue(wxFloat64 value);
           
-        ControllerEvent* clone() { return new ControllerEvent(m_controller, m_tick, m_value); }
+        /** @brief Deep copy. Overridden by subclasses so that the copy keeps its real type. */
+        virtual ControllerEvent* clone() const { return new ControllerEvent(m_controller, m_tick, m_value); }
         
         bool operator<(const ControllerEvent& other) const
         {
@@ -169,6 +170,11 @@ namespace AriaMaestosa
         const wxString getTextValue()     const { return m_text.getModel()->getValue(); }
         
         void setText(const wxString& t)         { m_text.getModel()->setValue( t ); }
+        
+        virtual ControllerEvent* clone() const
+        {
+            return new TextEvent(m_controller, m_tick, getTextValue());
+        }
         
         // ---- serialization
         virtual void saveToFile(wxFileOutputStream& fileout);

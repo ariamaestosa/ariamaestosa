@@ -47,6 +47,9 @@ namespace AriaMaestosa
         
         int m_selection_begin, m_selection_end;
         
+        /** selection as it was when the mouse was pressed, so that a shift-click can extend it */
+        int m_previous_selection_begin, m_previous_selection_end;
+        
         int m_mouse_y;
         
         float getYZoom() const
@@ -111,6 +114,27 @@ namespace AriaMaestosa
 
         int getSelectionBegin() const { return m_selection_begin; }
         int getSelectionEnd  () const { return m_selection_end;   }
+        
+        /** @return whether a (non-empty) range of ticks is currently selected */
+        bool hasSelection() const
+        {
+            return m_selection_begin != -1 and m_selection_end != -1 and m_selection_begin != m_selection_end;
+        }
+        
+        /** @brief Copy the events of the current controller within the selected range to the clipboard */
+        void copySelection();
+        
+        /**
+          * @brief Paste copied control events into the current controller, at the mouse cursor.
+          *
+          * Since pasting replaces the events already in the pasted range, it is refused (with a beep)
+          * unless the mouse is over this editor. The pasted range becomes the selection.
+          * @return whether anything was pasted
+          */
+        bool pasteAtMouse();
+        
+        /** Arrows shift the selected control events (see Editor::processKeyPress for other keys) */
+        virtual void processKeyPress(int keycode, bool commandDown, bool shiftDown);
         
         void addPreciseEvent(int tick, wxFloat64 value);
         

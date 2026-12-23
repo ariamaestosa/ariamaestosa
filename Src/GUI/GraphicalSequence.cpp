@@ -15,6 +15,7 @@
  */
 
 #include "Actions/Paste.h"
+#include "Editors/ControllerEditor.h"
 #include "GUI/GraphicalSequence.h"
 #include "GUI/MainFrame.h"
 #include "GUI/MainPane.h"
@@ -132,8 +133,40 @@ const GraphicalTrack* GraphicalSequence::getGraphicsFor(const Track* t) const
 
 // ----------------------------------------------------------------------------------------------------------
 
+/**
+  * @return the editor of the track that note commands should use: the focused one, unless that is the
+  *         controller editor (which can't handle notes), in which case any note editor shown for the
+  *         track. NULL if the track shows no note editor.
+  */
+static Editor* getNoteEditor(GraphicalTrack* gtrack)
+{
+    if (gtrack == NULL) return NULL;
+    
+    Editor* focused = gtrack->getFocusedEditor();
+    if (focused != NULL and focused->getNotationType() != CONTROLLER) return focused;
+    
+    const NotationType note_editors[] = { KEYBOARD, SCORE, GUITAR, DRUM };
+    for (int n=0; n<4; n++)
+    {
+        if (gtrack->getTrack()->isNotationTypeEnabled(note_editors[n])) return gtrack->getEditorFor(note_editors[n]);
+    }
+    return NULL;
+}
+
+// ----------------------------------------------------------------------------------------------------------
+
+/** @return the controller editor of the track if it is shown, otherwise NULL */
+static ControllerEditor* getShownControllerEditor(GraphicalTrack* gtrack)
+{
+    if (gtrack == NULL or not gtrack->getTrack()->isNotationTypeEnabled(CONTROLLER)) return NULL;
+    return gtrack->getControllerEditor();
+}
+
+// ----------------------------------------------------------------------------------------------------------
+
 void GraphicalSequence::copy()
 {
+    // notes only; control events have their own command (see copyControlEvents)
     m_sequence->copy();
     x_scroll_upon_copying = m_x_scroll_in_pixels;
 }
@@ -143,7 +176,14 @@ void GraphicalSequence::copy()
 void GraphicalSequence::paste()
 {
     GraphicalTrack* gtrack = getCurrentTrack();
-    gtrack->getTrack()->action( new Action::Paste(gtrack->getFocusedEditor(), false) );
+    Editor* editor = getNoteEditor(gtrack);
+    if (editor == NULL)
+    {
+        wxBell();
+        return;
+    }
+    
+    gtrack->getTrack()->action( new Action::Paste(editor, false) );
     if (m_sequence->m_seq_data_listener != NULL) m_sequence->m_seq_data_listener->onSequenceDataChanged();
 }
 
@@ -152,8 +192,59 @@ void GraphicalSequence::paste()
 void GraphicalSequence::pasteAtMouse()
 {
     GraphicalTrack* gtrack = getCurrentTrack();
-    gtrack->getTrack()->action( new Action::Paste(gtrack->getFocusedEditor(), true) );
+    Editor* editor = getNoteEditor(gtrack);
+    if (editor == NULL)
+    {
+        wxBell();
+        return;
+    }
+    
+    gtrack->getTrack()->action( new Action::Paste(editor, true) );
     if (m_sequence->m_seq_data_listener != NULL) m_sequence->m_seq_data_listener->onSequenceDataChanged();
+}
+
+// ----------------------------------------------------------------------------------------------------------
+
+void GraphicalSequence::copyControlEvents()
+{
+    ControllerEditor* editor = getShownControllerEditor(getCurrentTrack());
+    if (editor == NULL)
+    {
+        wxBell();
+        return;
+    }
+    editor->copySelection();
+}
+
+// ----------------------------------------------------------------------------------------------------------
+
+void GraphicalSequence::pasteControlEventsAtMouse()
+{
+    ControllerEditor* editor = getShownControllerEditor(getCurrentTrack());
+    if (editor == NULL)
+    {
+        wxBell();
+        return;
+    }
+    
+    if (editor->pasteAtMouse())
+    {
+        if (m_sequence->m_seq_data_listener != NULL) m_sequence->m_seq_data_listener->onSequenceDataChanged();
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------
+
+void GraphicalSequence::selectAllControlEvents()
+{
+    ControllerEditor* editor = getShownControllerEditor(getCurrentTrack());
+    if (editor == NULL)
+    {
+        wxBell();
+        return;
+    }
+    editor->selectAll(true);
+    Display::render();
 }
 
 // ----------------------------------------------------------------------------------------------------------
@@ -446,7 +537,8 @@ void GraphicalSequence::removeFromDock(GraphicalTrack* track)
 
 void GraphicalSequence::selectAll()
 {
-    getGraphicsFor(m_sequence->getCurrentTrack())->selectNote(ALL_NOTES, true, true);
+    // notes only; control events have their own command (see selectAllControlEvents)
+    m_sequence->getCurrentTrack()->selectNote(ALL_NOTES, true, true);
     if (m_sequence->m_seq_data_listener != NULL) m_sequence->m_seq_data_listener->onSequenceDataChanged();
 }
 
@@ -454,7 +546,12 @@ void GraphicalSequence::selectAll()
 
 void GraphicalSequence::selectNone()
 {
-    getGraphicsFor(m_sequence->getCurrentTrack())->selectNote(ALL_NOTES, false, true);
+    // clears every kind of selection: notes, control events and measures
+    GraphicalTrack* gtrack = getGraphicsFor(m_sequence->getCurrentTrack());
+    getMeasureBar()->unselect();
+    gtrack->getTrack()->selectNote(ALL_NOTES, false, true);
+    gtrack->getControllerEditor()->selectAll(false);
+    Display::render();
     if (m_sequence->m_seq_data_listener != NULL) m_sequence->m_seq_data_listener->onSequenceDataChanged();
 }
 

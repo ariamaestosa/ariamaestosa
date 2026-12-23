@@ -181,6 +181,9 @@ namespace AriaMaestosa
         MENU_EDIT_REMOVE_OVERLAPPING,
         MENU_EDIT_UNDO,
         MENU_EDIT_SCROLL_NOTES_INTO_VIEW,
+        MENU_EDIT_COPY_CONTROL_EVENTS,
+        MENU_EDIT_PASTE_CONTROL_EVENTS,
+        MENU_EDIT_SELECT_ALL_CONTROL_EVENTS,
 
         MENU_SETTINGS_FOLLOW_PLAYBACK,
         MENU_SETTINGS_PLAY_ALWAYS,
@@ -498,6 +501,9 @@ namespace AriaMaestosa
         void menuEvent_undo(wxCommandEvent& evt);
         void menuEvent_paste(wxCommandEvent& evt);
         void menuEvent_pasteAtMouse(wxCommandEvent& evt);
+        void menuEvent_copyControlEvents(wxCommandEvent& evt);
+        void menuEvent_pasteControlEvents(wxCommandEvent& evt);
+        void menuEvent_selectAllControlEvents(wxCommandEvent& evt);
         void menuEvent_save(wxCommandEvent& evt);
         bool doSave();
         void menuEvent_saveas(wxCommandEvent& evt);

@@ -17,6 +17,7 @@
 #include "Clipboard.h"
 #include "ptr_vector.h"
 #include "Midi/Note.h"
+#include "Midi/ControllerEvent.h"
 
 namespace AriaMaestosa
 {
@@ -66,6 +67,52 @@ namespace AriaMaestosa
             return &clipboard[index];
         }
 
+
+        // ------------------------------------------------------------------------------------------
+        
+        /** copied control events, with ticks relative to the start of the copied range */
+        ptr_vector<ControllerEvent> control_clipboard;
+        
+        int control_controller  = -1;
+        int control_span        = 0;
+        int control_beat_length = 960;
+        
+        void clearControlEvents()
+        {
+            control_clipboard.clearAndDeleteAll();
+            control_controller  = -1;
+            control_span        = 0;
+            control_beat_length = 960;
+        }
+        
+        void addControlEvent(ControllerEvent* evt)
+        {
+            control_clipboard.push_back(evt);
+        }
+        
+        int getControlEventAmount()
+        {
+            return control_clipboard.size();
+        }
+        
+        ControllerEvent* getControlEvent(int index)
+        {
+            ASSERT_E(index, >=, 0);
+            ASSERT_E(index, <, control_clipboard.size());
+            
+            return &control_clipboard[index];
+        }
+        
+        void setControlEventInfo(int controller, int span, int beatLength)
+        {
+            control_controller  = controller;
+            control_span        = span;
+            control_beat_length = beatLength;
+        }
+        
+        int getControlEventController()  { return control_controller;  }
+        int getControlEventSpan()        { return control_span;        }
+        int getControlEventBeatLength()  { return control_beat_length; }
     }
 
 }

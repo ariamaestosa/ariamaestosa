@@ -22,6 +22,8 @@
 #include "Actions/AddControllerSlide.h"
 #include "Actions/AddTextEvent.h"
 #include "Actions/DeleteControllerEvent.h"
+#include "Actions/MoveControlEvents.h"
+#include "Actions/PasteControlEvents.h"
 #include "Editors/ControllerEditor.h"
 #include "Editors/RelativeXCoord.h"
 #include "GUI/ImageProvider.h"
@@ -30,6 +32,7 @@
 #include "GUI/MainFrame.h"
 #include "GUI/MainPane.h"
 #include "Midi/CommonMidiUtils.h"
+#include "Midi/MagneticGrid.h"
 #include "Midi/MeasureData.h"
 #include "Midi/Sequence.h"
 #include "Midi/Track.h"
@@ -265,6 +268,8 @@ ControllerEditor::ControllerEditor(GraphicalTrack* track) : Editor(track),
 
     m_selection_begin = -1;
     m_selection_end = -1;
+    m_previous_selection_begin = -1;
+    m_previous_selection_end   = -1;
     m_mouse_y = -1;
     
     m_has_been_resizing = false;
@@ -442,6 +447,17 @@ void ControllerEditor::renderEvents()
                                      area_from_y + previous_value*y_zoom,
                                      xloc - x_scroll,
                                      area_from_y + value*y_zoom);
+                }
+                
+                // mark the events that are part of the selection
+                if (hasSelection() and
+                    tmp->getTick() >= std::min(m_selection_begin, m_selection_end) and
+                    tmp->getTick() <= std::max(m_selection_begin, m_selection_end))
+                {
+                    const int point_y = (int)(area_from_y + value*y_zoom);
+                    AriaRender::color(0, 0.75f, 0);
+                    AriaRender::rect(xloc - x_scroll - 2, point_y - 2, xloc - x_scroll + 3, point_y + 3);
+                    AriaRender::color(0, 0.4, 1);
                 }
             }
             previous_value = value;
@@ -670,6 +686,10 @@ void ControllerEditor::mouseDown(RelativeXCoord x, const int y)
     
     m_has_been_resizing = false;
 
+    // remember the current selection, a shift-click may extend it
+    m_previous_selection_begin = m_selection_begin;
+    m_previous_selection_end   = m_selection_end;
+    
     // prepare coords
     m_selection_begin = -1;
     m_selection_end   = -1;
@@ -779,11 +799,34 @@ void ControllerEditor::mouseUp(RelativeXCoord mousex_current, int mousey_current
             m_selection_begin = m_track->snapMidiTickToGrid( mousex_initial.getRelativeTo(MIDI), false );
             m_selection_end   = m_track->snapMidiTickToGrid( mousex_current.getRelativeTo(MIDI), false );
 
-            // no selection
             if (m_selection_begin == m_selection_end)
             {
-                m_selection_begin = -1;
-                m_selection_end = -1;
+                const int clicked = m_selection_begin;
+                
+                if (m_previous_selection_begin != -1 and m_previous_selection_end != -1 and
+                    m_previous_selection_begin != m_previous_selection_end)
+                {
+                    // shift-click with an existing selection : extend (or shrink) the selection up to
+                    // the clicked location, keeping the end that is farther from the click
+                    const int lo = std::min(m_previous_selection_begin, m_previous_selection_end);
+                    const int hi = std::max(m_previous_selection_begin, m_previous_selection_end);
+                    m_selection_begin = (std::abs(clicked - lo) > std::abs(clicked - hi) ? lo : hi);
+                    m_selection_end   = clicked;
+                }
+                
+                // no selection
+                if (m_selection_begin == m_selection_end)
+                {
+                    m_selection_begin = -1;
+                    m_selection_end = -1;
+                }
+            }
+            
+            // dragging past the left edge must not select negative ticks
+            if (hasSelection())
+            {
+                if (m_selection_begin < 0) m_selection_begin = 0;
+                if (m_selection_end   < 0) m_selection_end   = 0;
             }
             m_selecting = false;
         }
@@ -1061,5 +1104,135 @@ void ControllerEditor::addPreciseEvent(int tick, wxFloat64 value)
     m_track->action( new Action::AddControlEvent(m_track->snapMidiTickToGrid( tick, false ),
                                                  value,
                                                  m_controller_choice->getControllerID()) );
+    Display::render();
+}
+
+// ----------------------------------------------------------------------------------------------------------
+
+void ControllerEditor::copySelection()
+{
+    if (not hasSelection())
+    {
+        wxBell();
+        return;
+    }
+    
+    m_track->copyControlEvents(getCurrentControllerType(),
+                               std::min(m_selection_begin, m_selection_end),
+                               std::max(m_selection_begin, m_selection_end));
+}
+
+// ----------------------------------------------------------------------------------------------------------
+
+bool ControllerEditor::pasteAtMouse()
+{
+    const int controller = getCurrentControllerType();
+    
+    if (not Action::PasteControlEvents::canPasteInto(controller))
+    {
+        // nothing copied, or copied events can't be converted to this controller
+        wxBell();
+        return false;
+    }
+    
+    // pasting replaces the events already there, so only paste where the user is explicitly pointing
+    wxPoint mouse_loc = wxGetMousePosition();
+    int mouse_x, mouse_y;
+    Display::screenToClient(mouse_loc.x, mouse_loc.y, &mouse_x, &mouse_y);
+    
+    if (m_graphical_track->isCollapsed() or
+        mouse_y <= getEditorYStart() or mouse_y >= getYEnd() or
+        mouse_x <= Editor::getEditorXStart() or mouse_x >= getXEnd())
+    {
+        wxBell();
+        return false;
+    }
+    
+    RelativeXCoord mx(mouse_x, WINDOW, m_gsequence);
+    int dest_tick = m_track->snapMidiTickToGrid( mx.getRelativeTo(MIDI), false );
+    if (dest_tick < 0) dest_tick = 0;
+    
+    m_track->action( new Action::PasteControlEvents(dest_tick, controller) );
+    
+    // select what was pasted, so that it can be moved around right away
+    m_selection_begin = dest_tick;
+    m_selection_end   = dest_tick + Action::PasteControlEvents::getPastedSpan(m_sequence->ticksPerQuarterNote());
+    
+    Display::render();
+    return true;
+}
+
+// ----------------------------------------------------------------------------------------------------------
+
+void ControllerEditor::processKeyPress(int keycode, bool commandDown, bool shiftDown)
+{
+    const bool horizontal = (keycode == WXK_LEFT or keycode == WXK_RIGHT);
+    const bool vertical   = (keycode == WXK_UP   or keycode == WXK_DOWN);
+    
+    // the base class would move selected notes, which this editor can't do
+    if (not horizontal and not vertical)
+    {
+        Editor::processKeyPress(keycode, commandDown, shiftDown);
+        return;
+    }
+    
+    // ctrl+arrows and alt+arrows are note shortcuts, handled by MainPane
+    if (commandDown or Display::isSelectLessPressed()) return;
+    
+    if (not hasSelection())
+    {
+        wxBell();
+        return;
+    }
+    
+    const int controller = getCurrentControllerType();
+    const int from = std::min(m_selection_begin, m_selection_end);
+    const int to   = std::max(m_selection_begin, m_selection_end);
+    
+    int       tick_delta  = 0;
+    wxFloat64 value_delta = 0;
+    
+    if (horizontal)
+    {
+        // arrows move by one grid step, shift+arrows by one measure (like notes)
+        int step;
+        if (shiftDown)
+        {
+            MeasureData* md = m_sequence->getMeasureData();
+            step = md->measureLengthInTicks( md->measureAtTick(from) );
+        }
+        else
+        {
+            step = m_sequence->ticksPerQuarterNote() * 4 / m_track->getMagneticGrid()->getDivider();
+        }
+        tick_delta = (keycode == WXK_LEFT ? -step : step);
+        
+        if (not Action::MoveControlEvents::canMove(from, tick_delta))
+        {
+            wxBell();
+            return;
+        }
+    }
+    else
+    {
+        if (not Action::ControlEventUtils::hasAdjustableValue(controller))
+        {
+            wxBell();
+            return;
+        }
+        
+        // up/down nudge values by 1, shift+up/down by 10; on/off controllers jump between their two states
+        wxFloat64 step = (shiftDown ? 10 : 1);
+        if (m_controller_choice->isOnOffController(controller)) step = 127;
+        
+        // Aria stores values as 127 - [midi value], so going up on screen means a lower stored value
+        value_delta = (keycode == WXK_UP ? -step : step);
+    }
+    
+    m_track->action( new Action::MoveControlEvents(controller, from, to, tick_delta, value_delta) );
+    
+    m_selection_begin += tick_delta;
+    m_selection_end   += tick_delta;
+    
     Display::render();
 }

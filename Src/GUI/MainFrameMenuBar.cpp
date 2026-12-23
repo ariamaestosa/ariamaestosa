@@ -14,6 +14,7 @@
  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
  */
 
+#include "GUI/EditShortcuts.h"
 #include <wx/stdpaths.h>
 #include <wx/artprov.h>
 
@@ -153,34 +154,47 @@ void MainFrame::initMenuBar()
     m_edit_menu = new wxMenu();
 
     //I18N: menu item in the "edit" menu
-    addIconItem(m_edit_menu, MENU_EDIT_UNDO, wxString(_("&Undo"))+wxT("\tCtrl-Z"), wxART_UNDO);
+    addIconItem(m_edit_menu, MENU_EDIT_UNDO, wxString(_("&Undo"))+wxT("\t")+wxString(EditShortcuts::UNDO), wxART_UNDO);
     Connect(MENU_EDIT_UNDO, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(MainFrame::menuEvent_undo));
 
 
     m_edit_menu->AppendSeparator();
 
     //I18N: menu item in the "edit" menu
-    addIconItem(m_edit_menu, MENU_EDIT_COPY, wxString(_("&Copy"))+wxT("\tCtrl-C"), wxART_COPY);
+    addIconItem(m_edit_menu, MENU_EDIT_COPY, wxString(_("&Copy"))+wxT("\t")+wxString(EditShortcuts::COPY), wxART_COPY);
     Connect(MENU_EDIT_COPY, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(MainFrame::menuEvent_copy));
 
 
     //I18N: menu item in the "edit" menu
-    addIconItem(m_edit_menu, MENU_EDIT_PASTE, wxString(_("&Paste"))+wxT("\tCtrl-V"), wxART_PASTE);
+    addIconItem(m_edit_menu, MENU_EDIT_PASTE, wxString(_("&Paste"))+wxT("\t")+wxString(EditShortcuts::PASTE), wxART_PASTE);
     Connect(MENU_EDIT_PASTE, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(MainFrame::menuEvent_paste));
 
 
     //I18N: menu item in the "edit" menu
-    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_PASTE_AT_CURSOR, wxString(_("Paste at Mouse Cu&rsor"))+wxT("\tCtrl-Shift-V"),
+    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_PASTE_AT_CURSOR, wxString(_("Paste at Mouse Cu&rsor"))+wxT("\t")+wxString(EditShortcuts::PASTE_AT_CURSOR),
                                     MainFrame::menuEvent_pasteAtMouse );
+    m_edit_menu->AppendSeparator(); // ----- control events
+    //I18N: menu item in the "edit" menu
+    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_COPY_CONTROL_EVENTS,
+                                    wxString(_("Copy Control &Events"))+wxT("\t")+wxString(EditShortcuts::COPY_CONTROL_EVENTS),
+                                    MainFrame::menuEvent_copyControlEvents );
+    //I18N: menu item in the "edit" menu
+    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_PASTE_CONTROL_EVENTS,
+                                    wxString(_("Paste Control Events at Mouse Cursor"))+wxT("\t")+wxString(EditShortcuts::PASTE_CONTROL_EVENTS),
+                                    MainFrame::menuEvent_pasteControlEvents );
+    //I18N: menu item in the "edit" menu
+    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_SELECT_ALL_CONTROL_EVENTS,
+                                    wxString(_("Select All Control Events"))+wxT("\t")+wxString(EditShortcuts::SELECT_ALL_CONTROL_EVENTS),
+                                    MainFrame::menuEvent_selectAllControlEvents );
     m_edit_menu->AppendSeparator(); // ----- selection
     //I18N: menu item in the "edit" menu
-    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_SELECT_ALL, wxString(_("Select &All"))+wxT("\tCtrl-A"),
+    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_SELECT_ALL, wxString(_("Select &All"))+wxT("\t")+wxString(EditShortcuts::SELECT_ALL),
                                     MainFrame::menuEvent_selectAll );
     //I18N: menu item in the "edit" menu
-    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_SELECT_NONE, wxString(_("Select &None"))+wxT("\tCtrl-Shift-A"),
+    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_SELECT_NONE, wxString(_("Select &None"))+wxT("\t")+wxString(EditShortcuts::SELECT_NONE),
                                     MainFrame::menuEvent_selectNone );
     //I18N: menu item in the "edit" menu
-    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_SELECT_CUSTOM, wxString(_("Select N&otes..."))+wxT("\tCtrl-F"),
+    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_SELECT_CUSTOM, wxString(_("Select N&otes..."))+wxT("\t")+wxString(EditShortcuts::SELECT_CUSTOM),
                                     MainFrame::menuEvent_customNoteSelect );
     m_edit_menu->AppendSeparator(); // ----- actions
     //I18N: menu item in the "edit" menu
@@ -196,7 +210,7 @@ void MainFrame::initMenuBar()
     m_edit_menu->AppendSeparator();
 
     //I18N: menu item in the "edit" menu
-    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_SCROLL_NOTES_INTO_VIEW, wxString(_("Scroll notes into view"))+wxT("\tCtrl-K"),
+    m_edit_menu -> QUICK_ADD_MENU ( MENU_EDIT_SCROLL_NOTES_INTO_VIEW, wxString(_("Scroll notes into view"))+wxT("\t")+wxString(EditShortcuts::SCROLL_NOTES_INTO_VIEW),
                                     MainFrame::menuEvent_scrollNotesIntoView );
 
 
@@ -526,7 +540,7 @@ void MainFrame::updateUndoMenuLabel()
     {
         if (undo_what.size() > 0)
         {
-            wxString label =  wxString(_("&Undo %s"))+wxT("\tCtrl-Z");
+            wxString label =  wxString(_("&Undo %s"))+wxT("\t")+wxString(EditShortcuts::UNDO);
             label.Replace(wxT("%s"),undo_what );
             menuBar->SetLabel( MENU_EDIT_UNDO, label );
             menuBar->Enable( MENU_EDIT_UNDO, true );
@@ -537,7 +551,7 @@ void MainFrame::updateUndoMenuLabel()
         }
         else
         {
-            menuBar->SetLabel( MENU_EDIT_UNDO, wxString(_("Can't Undo"))+wxT("\tCtrl-Z") );
+            menuBar->SetLabel( MENU_EDIT_UNDO, wxString(_("Can't Undo"))+wxT("\t")+wxString(EditShortcuts::UNDO) );
             menuBar->Enable( MENU_EDIT_UNDO, false );
 #if defined(__WXOSX_COCOA__)
             OSXSetModified(false);
@@ -918,6 +932,27 @@ void MainFrame::menuEvent_paste(wxCommandEvent& evt)
 void MainFrame::menuEvent_pasteAtMouse(wxCommandEvent& evt)
 {
     getCurrentGraphicalSequence()->pasteAtMouse();
+}
+
+// -----------------------------------------------------------------------------------------------------------
+
+void MainFrame::menuEvent_copyControlEvents(wxCommandEvent& evt)
+{
+    getCurrentGraphicalSequence()->copyControlEvents();
+}
+
+// -----------------------------------------------------------------------------------------------------------
+
+void MainFrame::menuEvent_pasteControlEvents(wxCommandEvent& evt)
+{
+    getCurrentGraphicalSequence()->pasteControlEventsAtMouse();
+}
+
+// -----------------------------------------------------------------------------------------------------------
+
+void MainFrame::menuEvent_selectAllControlEvents(wxCommandEvent& evt)
+{
+    getCurrentGraphicalSequence()->selectAllControlEvents();
 }
 
 // -----------------------------------------------------------------------------------------------------------
@@ -1613,3 +1648,64 @@ wxMenuItem* MainFrame::lookForRecentFileListMenuItem(int menuItemId)
 
 
 
+
+// -----------------------------------------------------------------------------------------------------------
+// -----------------------------------------------------------------------------------------------------------
+
+#if _MORE_DEBUG_CHECKS
+#include "UnitTest.h"
+#include <wx/accel.h>
+
+namespace TestEditShortcuts
+{
+    using namespace AriaMaestosa;
+    
+    /** @return a wx accelerator entry for one of the EditShortcuts strings */
+    static wxAcceleratorEntry parse(const char* shortcut)
+    {
+        wxAcceleratorEntry entry;
+        if (not entry.FromString( wxString(shortcut) ))
+        {
+            throw std::logic_error(std::string("shortcut does not parse : ") + shortcut);
+        }
+        return entry;
+    }
+    
+    static void requireShortcut(const char* shortcut, int flags, int key, const char* what)
+    {
+        wxAcceleratorEntry entry = parse(shortcut);
+        require_e(entry.GetFlags(),   ==, flags, what);
+        require_e(entry.GetKeyCode(), ==, key,   what);
+    }
+    
+    UNIT_TEST( TestControlEventShortcutsUseShift )
+    {
+        // plain shortcuts act on notes, shift shortcuts on control events
+        requireShortcut(EditShortcuts::COPY,                      wxACCEL_CTRL,                 'C', "copy notes");
+        requireShortcut(EditShortcuts::PASTE,                     wxACCEL_CTRL,                 'V', "paste notes");
+        requireShortcut(EditShortcuts::SELECT_ALL,                wxACCEL_CTRL,                 'A', "select all notes");
+        requireShortcut(EditShortcuts::COPY_CONTROL_EVENTS,       wxACCEL_CTRL | wxACCEL_SHIFT, 'C', "copy control events");
+        requireShortcut(EditShortcuts::PASTE_CONTROL_EVENTS,      wxACCEL_CTRL | wxACCEL_SHIFT, 'V', "paste control events");
+        requireShortcut(EditShortcuts::SELECT_ALL_CONTROL_EVENTS, wxACCEL_CTRL | wxACCEL_SHIFT, 'A', "select all control events");
+        
+        // the note commands that used Ctrl+Shift moved to Ctrl+Alt
+        requireShortcut(EditShortcuts::PASTE_AT_CURSOR,           wxACCEL_CTRL | wxACCEL_ALT,   'V', "paste notes at cursor");
+        requireShortcut(EditShortcuts::SELECT_NONE,               wxACCEL_CTRL | wxACCEL_ALT,   'A', "select none");
+    }
+    
+    UNIT_TEST( TestEditShortcutsDoNotClash )
+    {
+        for (int i=0; i<EditShortcuts::ALL_COUNT; i++)
+        {
+            const wxAcceleratorEntry a = parse(EditShortcuts::ALL[i]);
+            for (int j=i+1; j<EditShortcuts::ALL_COUNT; j++)
+            {
+                const wxAcceleratorEntry b = parse(EditShortcuts::ALL[j]);
+                const bool same = (a.GetFlags() == b.GetFlags() and a.GetKeyCode() == b.GetKeyCode());
+                require(not same, (std::string("two Edit menu commands share the shortcut ") +
+                                   EditShortcuts::ALL[i]).c_str());
+            }
+        }
+    }
+}
+#endif
